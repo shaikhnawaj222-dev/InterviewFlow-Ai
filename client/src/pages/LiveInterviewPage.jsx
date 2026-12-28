@@ -1,0 +1,371 @@
+import PageTransition from '../components/PageTransition';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Mic, Volume2, VolumeX, RotateCcw, Flag } from 'lucide-react';
+import { useApp, normalizeInterview } from '../context/AppContext';
+import api from '../services/api';
+import TimerRing from '../components/TimerRing';
+import MicVisualizer from '../components/MicVisualizer';
+import { countFillerWords } from '../utils/questionEngine';
+
+export default function LiveInterviewPage() {
+  const { liveSession, setLiveSession, setHistory, setActiveReport, showToast } = useApp();
+  const navigate = useNavigate();
+
+  const totalSeconds = (liveSession?.durationMinutes || 5) * 60;
+  const [index, setIndex] = useState(0);
+  const [answer, setAnswer] = useState('');
+  const [evaluated, setEvaluated] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const [timeLeft, setTimeLeft] = useState(totalSeconds);
+  const [paused, setPaused] = useState(false);
+  const [gender, setGender] = useState('female');
+  const [muted, setMuted] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const recRef = useRef(null);
+  const answerRef = useRef('');
+  const sessionInitRef = useRef(null);
+
+  useEffect(() => {
+    answerRef.current = answer;
+  }, [answer]);
+
+  useEffect(() => {
+    return () => {
+      recRef.current?.stop();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!liveSession) {
+      navigate('/setup');
+      return;
+    }
+    if (sessionInitRef.current !== liveSession._id) {
+      sessionInitRef.current = liveSession._id;
+      setTimeLeft((liveSession.durationMinutes || 5) * 60);
+      setIndex(0);
+      setPaused(false);
+    }
+  }, [liveSession, navigate]);
+
+  const current = liveSession?.questions?.[index];
+
+  const speak = (text) => {
+    if (muted || !('speechSynthesis' in window) || !text) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.pitch = gender === 'female' ? 1.08 : 0.92;
+    window.speechSynthesis.speak(u);
+  };
+
+  useEffect(() => {
+    if (!current) return;
+    recRef.current?.stop();
+    setRecording(false);
+    setEvaluated(false);
+    setFeedback(null);
+    setAnswer('');
+    answerRef.current = '';
+    speak(current.question);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, current?.question]);
+
+  useEffect(() => {
+    if (paused || finishing || !current) return;
+    const t = setInterval(() => {
+      setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [paused, finishing, current]);
+
+  const finishSession = async () => {
+    if (finishing || !liveSession?._id) return;
+    setFinishing(true);
+    setRecording(false);
+    recRef.current?.stop();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+    try {
+      // If the user typed something on the current question before time expired, submit it first
+      if (!evaluated && answerRef.current.trim()) {
+        try {
+          await api.post(`/interviews/${liveSession._id}/answer`, {
+            questionIndex: index,
+            answer: answerRef.current
+          });
+        } catch {
+          // Proceed to finalize report even if last partial answer fails
+        }
+      }
+      const compRes = await api.post(`/interviews/${liveSession._id}/complete`);
+      const report = normalizeInterview(compRes.data?.interview);
+      if (!report) throw new Error('Failed to load report');
+      setHistory((h) => [report, ...h]);
+      setActiveReport(report);
+      navigate('/report');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to finalize interview report.', 'error');
+      setFinishing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (timeLeft === 0 && !finishing && current) {
+      showToast('Session time is up! Generating your report...', 'info');
+      finishSession();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeLeft, finishing, current]);
+
+  if (!liveSession || !current) return null;
+
+  const words = answer.trim() ? answer.trim().split(/\s+/).length : 0;
+  const fillers = countFillerWords(answer);
+  const answeredCount = liveSession.questions.filter((q) => q.feedback || q.answer).length;
+
+  const toggleMic = () => {
+    if (recording) {
+      recRef.current?.stop();
+      setRecording(false);
+      return;
+    }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return showToast('Speech recognition not supported in this browser.', 'info');
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = 'en-IN';
+    const base = answerRef.current ? answerRef.current.trimEnd() + ' ' : '';
+    rec.onresult = (e) => {
+      let str = '';
+      for (let i = 0; i < e.results.length; i++) {
+        const piece = e.results[i][0].transcript;
+        str += (str && !str.endsWith(' ') && !piece.startsWith(' ') ? ' ' : '') + piece;
+      }
+      setAnswer((base + str).trimStart());
+    };
+    rec.onerror = () => setRecording(false);
+    rec.onend = () => setRecording(false);
+    recRef.current = rec;
+    rec.start();
+    setRecording(true);
+  };
+
+  const handleEvaluate = async () => {
+    if (evaluated || submitting || !liveSession?._id) return;
+    setSubmitting(true);
+    setRecording(false);
+    recRef.current?.stop();
+
+    const submittedAnswer = answerRef.current;
+    try {
+      const apiRes = await api.post(`/interviews/${liveSession._id}/answer`, {
+        questionIndex: index,
+        answer: submittedAnswer
+      });
+      const res = apiRes.data?.evaluation;
+      if (!res) throw new Error('Invalid evaluation response');
+      const updated = [...liveSession.questions];
+      updated[index] = { ...current, answer: submittedAnswer, ...res };
+      setLiveSession({ ...liveSession, questions: updated });
+      setFeedback(res);
+      setEvaluated(true);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to evaluate answer. Please try again.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleNext = async () => {
+    if (submitting || finishing) return;
+    if (!evaluated) return handleEvaluate();
+
+    if (index < liveSession.questions.length - 1) {
+      setIndex((i) => i + 1);
+      return;
+    }
+
+    // Fetch more questions if there is still session time remaining
+    setSubmitting(true);
+    try {
+      const nextRes = await api.post(`/interviews/${liveSession._id}/next-question`);
+      if (Array.isArray(nextRes.data?.questions) && nextRes.data.questions.length > liveSession.questions.length) {
+        setLiveSession({ ...liveSession, questions: nextRes.data.questions });
+        setIndex((i) => i + 1);
+      } else {
+        await finishSession();
+      }
+    } catch {
+      await finishSession();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <PageTransition className="px-4 sm:px-6 py-8">
+      <div className="max-w-6xl mx-auto studio-card bg-white dark:bg-[#17191C] rounded-xl border border-[#E4DFD5] dark:border-[#282B30] overflow-hidden flex flex-col lg:flex-row">
+        <div className="lg:w-[34%] p-6 border-b lg:border-b-0 lg:border-r border-[#E4DFD5] dark:border-[#282B30] flex flex-col items-center gap-5 bg-[#FAF8F4] dark:bg-[#121417]">
+          <img
+            src={gender === 'female' ? '/images/female-interviewer.png' : '/images/male-interviewer.png'}
+            alt="AI Interviewer"
+            className="w-full max-w-sm rounded-lg aspect-video object-cover border border-[#E4DFD5] dark:border-[#282B30]"
+          />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setGender('female')}
+              className={`px-3 py-1 rounded-md text-xs font-medium border transition-colors ${
+                gender === 'female'
+                  ? 'bg-[#141413] dark:bg-[#F2EFE9] text-[#F7F5F0] dark:text-[#0F1012] border-transparent'
+                  : 'border-[#E4DFD5] dark:border-[#282B30]'
+              }`}
+            >
+              Female
+            </button>
+            <button
+              type="button"
+              onClick={() => setGender('male')}
+              className={`px-3 py-1 rounded-md text-xs font-medium border transition-colors ${
+                gender === 'male'
+                  ? 'bg-[#141413] dark:bg-[#F2EFE9] text-[#F7F5F0] dark:text-[#0F1012] border-transparent'
+                  : 'border-[#E4DFD5] dark:border-[#282B30]'
+              }`}
+            >
+              Male
+            </button>
+            <button type="button" onClick={() => setMuted((m) => !m)} aria-label="Toggle voice" className="p-1.5 rounded-md border border-[#E4DFD5] dark:border-[#282B30]">
+              {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+            <button type="button" onClick={() => speak(current.question)} aria-label="Replay question" className="p-1.5 rounded-md border border-[#E4DFD5] dark:border-[#282B30]">
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <TimerRing
+            timeLeft={timeLeft}
+            totalSeconds={totalSeconds}
+            paused={paused}
+            disabled={finishing}
+            onTogglePause={() => setPaused((p) => !p)}
+          />
+          <div className="w-full max-w-xs space-y-2">
+            <div className="flex justify-between font-mono text-[11px] text-[#6B6860] dark:text-[#9A968E]">
+              <span>SESSION TIMER ({liveSession.durationMinutes || 5}M)</span>
+              <span>ANSWERED: {answeredCount}</span>
+            </div>
+            <div className="h-1 bg-[#E4DFD5] dark:bg-[#282B30] rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#C84B31] transition-all duration-500"
+                style={{ width: `${Math.max(0, Math.min(100, (timeLeft / totalSeconds) * 100))}%` }}
+              />
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={finishing || submitting}
+            onClick={finishSession}
+            className="w-full max-w-xs py-2 rounded-md border border-[#E4DFD5] dark:border-[#282B30] text-xs font-semibold text-[#6B6860] dark:text-[#9A968E] hover:text-[#141413] dark:hover:text-[#F2EFE9] hover:border-[#141413] dark:hover:border-[#F2EFE9] inline-flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <Flag className="w-3.5 h-3.5" />
+            {finishing ? 'Finalizing...' : 'End Session & View Report'}
+          </button>
+        </div>
+
+        <div className="lg:w-[66%] p-6 sm:p-8 flex flex-col gap-4">
+          <div className="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-widest text-[#6B6860] dark:text-[#9A968E]">Timed Session</p>
+              <h2 className="text-lg font-semibold">{liveSession.role}</h2>
+            </div>
+            <span className="px-3 py-1 rounded-md bg-[#F7F5F0] dark:bg-[#0F1012] border border-[#E4DFD5] dark:border-[#282B30] font-mono text-xs">
+              {liveSession.mode} · {liveSession.difficulty}
+            </span>
+          </div>
+
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={index}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="bg-[#F7F5F0] dark:bg-[#0F1012] rounded-lg p-5 border border-[#E4DFD5] dark:border-[#282B30]"
+            >
+              <div className="flex justify-between font-mono text-[11px] mb-2">
+                <span className="text-[#6B6860] dark:text-[#9A968E]">QUESTION {String(index + 1).padStart(2, '0')}</span>
+                <span className="text-[#C84B31] dark:text-[#E06D53] font-medium">{current.source}</span>
+              </div>
+              <p className="text-base sm:text-lg font-medium leading-snug">{current.question}</p>
+            </motion.div>
+          </AnimatePresence>
+
+          <textarea
+            value={answer}
+            disabled={evaluated || finishing}
+            onChange={(e) => setAnswer(e.target.value)}
+            placeholder="Type your response or use the microphone to dictate..."
+            rows={7}
+            className="flex-1 w-full bg-[#F7F5F0] dark:bg-[#0F1012] border border-[#E4DFD5] dark:border-[#282B30] rounded-lg p-4 text-sm resize-none focus:outline-none focus:border-[#C84B31]"
+          />
+
+          <div className="flex items-center justify-between px-3.5 py-2 rounded-md bg-[#F7F5F0] dark:bg-[#0F1012] border border-[#E4DFD5] dark:border-[#282B30] font-mono text-[11px]">
+            <div className="flex gap-4">
+              <span>WORDS: <strong>{words}</strong></span>
+              <span className={fillers >= 3 ? 'text-[#991B1B] dark:text-rose-400' : 'text-[#1F4E3D] dark:text-emerald-400'}>
+                FILLERS: <strong>{fillers}</strong>
+              </span>
+            </div>
+            <MicVisualizer active={recording} />
+          </div>
+
+          <AnimatePresence>
+            {feedback && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.25 }}
+                className="rounded-lg bg-[#F7F5F0] dark:bg-[#0F1012] border border-[#C84B31]/40 p-3.5 text-sm"
+              >
+                <span className="font-mono text-xs font-semibold text-[#C84B31] dark:text-[#E06D53] mr-2">SCORE {feedback.score}/10</span>
+                <span>{feedback.feedback}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div className="flex gap-3 pt-1">
+            <motion.button
+              whileTap={{ scale: 0.92 }}
+              type="button"
+              onClick={toggleMic}
+              aria-label="Toggle mic"
+              className={`relative w-12 h-12 rounded-md flex items-center justify-center border transition-colors ${
+                recording
+                  ? 'bg-[#C84B31] border-[#C84B31] text-white'
+                  : 'bg-[#F7F5F0] dark:bg-[#0F1012] border-[#E4DFD5] dark:border-[#282B30] text-[#141413] dark:text-[#F2EFE9]'
+              }`}
+            >
+              {recording && <span className="absolute inset-0 rounded-md border-2 border-[#C84B31] animate-ping opacity-50" />}
+              <Mic className="w-5 h-5" />
+            </motion.button>
+            <motion.button
+              whileTap={{ scale: 0.98 }}
+              type="button"
+              onClick={handleNext}
+              disabled={submitting || finishing}
+              className="flex-1 py-3 rounded-md bg-[#141413] dark:bg-[#F2EFE9] text-[#F7F5F0] dark:text-[#0F1012] hover:bg-[#C84B31] dark:hover:bg-[#E06D53] dark:hover:text-white disabled:opacity-60 text-sm font-semibold transition-colors"
+            >
+              {submitting ? 'Loading...' : evaluated ? 'Next Question →' : 'Submit Answer'}
+            </motion.button>
+          </div>
+        </div>
+      </div>
+    </PageTransition>
+  );
+}

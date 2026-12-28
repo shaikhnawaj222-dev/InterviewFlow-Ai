@@ -1,0 +1,10 @@
+# InterviewFlow.AI
+
+> Resume-grounded technical and behavioral AI mock interview studio with live voice coaching, filler-word tracking, and printable PDF scorecards.
+
+## Core Pages
+
+- [Home](http://localhost:5173/): Overview of the interview practice studio and sample evaluation preview.
+- [Interview Setup](http://localhost:5173/setup): Configure target role, mode, difficulty, and upload a PDF/TXT resume.
+- [Interview History](http://localhost:5173/history): Browse past interview sessions and open detailed analytics reports.
+- [Pricing & Credits](http://localhost:5173/pricing): View credit packs for running mock interview sessions.

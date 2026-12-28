@@ -68,6 +68,8 @@ export function AppProvider({ children }) {
     const token = localStorage.getItem('auraprep_token');
     if (!token) {
       setAuthLoading(false);
+      // Silently wake Render backend in the background so Sign In / Sign Up responds fast
+      api.get('/health').catch(() => {});
       return;
     }
     let cancelled = false;

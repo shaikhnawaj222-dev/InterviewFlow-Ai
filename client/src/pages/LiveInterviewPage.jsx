@@ -25,16 +25,34 @@ export default function LiveInterviewPage() {
   const [recording, setRecording] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [voices, setVoices] = useState([]);
   const recRef = useRef(null);
   const answerRef = useRef('');
   const sessionInitRef = useRef(null);
+  const shouldRecordRef = useRef(false);
+  const finalSpeechRef = useRef('');
+  const lastFinalChunkRef = useRef('');
 
   useEffect(() => {
     answerRef.current = answer;
   }, [answer]);
 
   useEffect(() => {
+    if (!('speechSynthesis' in window)) return;
+    const loadVoices = () => {
+      const list = window.speechSynthesis.getVoices() || [];
+      if (list.length) setVoices(list);
+    };
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
     return () => {
+      window.speechSynthesis.onvoiceschanged = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      shouldRecordRef.current = false;
       recRef.current?.stop();
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     };
@@ -55,20 +73,34 @@ export default function LiveInterviewPage() {
 
   const current = liveSession?.questions?.[index];
 
-  const speak = (text) => {
-    if (muted || !('speechSynthesis' in window) || !text) return;
+  const pickVoiceForGender = (targetGender) => {
+    const list = voices.length ? voices : (window.speechSynthesis?.getVoices() || []);
+    const enVoices = list.filter((v) => v.lang?.toLowerCase().startsWith('en'));
+    const pool = enVoices.length ? enVoices : list;
+    if (!pool.length) return null;
+
+    const maleRe = /\b(male|david|mark|george|daniel|ryan|guy|alex|rishi|prabhat|madhur|james|liam|andrew|christopher|eric|roger|steffan)\b/i;
+    const femaleRe = /\b(female|zira|samantha|victoria|karen|hazel|susan|aria|jenny|neerja|heera|swara|libby|sonia|natasha|ava|emma|michelle)\b/i;
+
+    if (targetGender === 'male') {
+      return pool.find((v) => maleRe.test(v.name)) || (pool.length > 1 ? pool.find((v) => !femaleRe.test(v.name)) : null) || pool[0];
+    }
+    return pool.find((v) => femaleRe.test(v.name)) || (pool.length > 1 ? pool.find((v) => !maleRe.test(v.name)) : null) || pool[0];
+  };
+
+  const speak = (text, overrideGender = gender, forceUnmuted = false) => {
+    if ((!forceUnmuted && muted) || !('speechSynthesis' in window) || !text) return;
     try {
       window.speechSynthesis.cancel();
       window.speechSynthesis.resume();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'en-IN';
       u.rate = 0.98;
-      u.pitch = gender === 'female' ? 1.08 : 0.92;
-      const voices = window.speechSynthesis.getVoices();
-      if (voices.length) {
-        const enVoice = voices.find((v) => v.lang?.startsWith('en-IN'))
-          || voices.find((v) => v.lang?.startsWith('en'));
-        if (enVoice) u.voice = enVoice;
+      u.pitch = overrideGender === 'female' ? 1.15 : 0.78;
+      const chosen = pickVoiceForGender(overrideGender);
+      if (chosen) {
+        u.voice = chosen;
+        u.lang = chosen.lang || 'en-IN';
       }
       window.speechSynthesis.speak(u);
     } catch {
@@ -78,6 +110,7 @@ export default function LiveInterviewPage() {
 
   useEffect(() => {
     if (!current) return;
+    shouldRecordRef.current = false;
     recRef.current?.stop();
     setRecording(false);
     setEvaluated(false);
@@ -99,6 +132,7 @@ export default function LiveInterviewPage() {
   const finishSession = async () => {
     if (finishing || !liveSession?._id) return;
     setFinishing(true);
+    shouldRecordRef.current = false;
     setRecording(false);
     recRef.current?.stop();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -143,35 +177,88 @@ export default function LiveInterviewPage() {
 
   const toggleMic = () => {
     if (recording) {
+      shouldRecordRef.current = false;
       recRef.current?.stop();
       setRecording(false);
       return;
     }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return showToast('Speech recognition not supported in this browser.', 'info');
-    const rec = new SR();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = 'en-IN';
-    const base = answerRef.current ? answerRef.current.trimEnd() + ' ' : '';
-    rec.onresult = (e) => {
-      let str = '';
-      for (let i = 0; i < e.results.length; i++) {
-        const piece = e.results[i][0].transcript;
-        str += (str && !str.endsWith(' ') && !piece.startsWith(' ') ? ' ' : '') + piece;
-      }
-      setAnswer((base + str).trimStart());
+    if (!SR) return showToast('Speech recognition is not supported in this browser. Try Chrome or Safari.', 'info');
+
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+    const isTouchDevice = /Android|iPad|iPhone|iPod/i.test(navigator.userAgent);
+    const startRecognizer = () => {
+      const rec = new SR();
+      // Android/mobile browsers duplicate transcripts with continuous=true; restart cleanly onend instead
+      rec.continuous = !isTouchDevice;
+      rec.interimResults = !isTouchDevice;
+      rec.lang = 'en-IN';
+
+      const base = answerRef.current ? answerRef.current.trimEnd() + ' ' : '';
+      finalSpeechRef.current = '';
+      lastFinalChunkRef.current = '';
+
+      rec.onresult = (e) => {
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const piece = (e.results[i][0]?.transcript || '').trim();
+          if (!piece) continue;
+          if (e.results[i].isFinal) {
+            if (piece !== lastFinalChunkRef.current) {
+              finalSpeechRef.current += (finalSpeechRef.current ? ' ' : '') + piece;
+              lastFinalChunkRef.current = piece;
+            }
+          } else {
+            interim += (interim ? ' ' : '') + piece;
+          }
+        }
+        const combined = [base.trim(), finalSpeechRef.current.trim(), interim.trim()].filter(Boolean).join(' ');
+        setAnswer(combined);
+      };
+
+      rec.onerror = (ev) => {
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+          shouldRecordRef.current = false;
+          setRecording(false);
+          showToast('Microphone permission denied. Please allow mic access.', 'error');
+        } else if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
+          shouldRecordRef.current = false;
+          setRecording(false);
+        }
+      };
+
+      rec.onend = () => {
+        if (shouldRecordRef.current && !evaluated && !finishing) {
+          try {
+            startRecognizer();
+            return;
+          } catch {
+            // Fall through to stop
+          }
+        }
+        setRecording(false);
+      };
+
+      recRef.current = rec;
+      rec.start();
     };
-    rec.onerror = () => setRecording(false);
-    rec.onend = () => setRecording(false);
-    recRef.current = rec;
-    rec.start();
-    setRecording(true);
+
+    try {
+      shouldRecordRef.current = true;
+      startRecognizer();
+      setRecording(true);
+    } catch {
+      shouldRecordRef.current = false;
+      setRecording(false);
+      showToast('Could not start microphone. Please try again.', 'error');
+    }
   };
 
   const handleEvaluate = async () => {
     if (evaluated || submitting || !liveSession?._id) return;
     setSubmitting(true);
+    shouldRecordRef.current = false;
     setRecording(false);
     recRef.current?.stop();
 
@@ -235,7 +322,7 @@ export default function LiveInterviewPage() {
               <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
-                  onClick={() => setGender('female')}
+                  onClick={() => { setGender('female'); setMuted(false); speak(current.question, 'female', true); }}
                   className={`px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-medium border transition-colors ${
                     gender === 'female'
                       ? 'bg-[#141413] dark:bg-[#F2EFE9] text-[#F7F5F0] dark:text-[#0F1012] border-transparent'
@@ -246,7 +333,7 @@ export default function LiveInterviewPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setGender('male')}
+                  onClick={() => { setGender('male'); setMuted(false); speak(current.question, 'male', true); }}
                   className={`px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-medium border transition-colors ${
                     gender === 'male'
                       ? 'bg-[#141413] dark:bg-[#F2EFE9] text-[#F7F5F0] dark:text-[#0F1012] border-transparent'

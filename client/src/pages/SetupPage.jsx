@@ -128,6 +128,17 @@ export default function SetupPage() {
       showToast(`Not enough credits (${creditCost} required)!`, 'error');
       return navigate('/pricing');
     }
+    // Unlock mobile browser speechSynthesis synchronously on user tap
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const unlock = new SpeechSynthesisUtterance(' ');
+        unlock.volume = 0;
+        window.speechSynthesis.speak(unlock);
+      } catch {
+        // Ignore if blocked
+      }
+    }
     setStarting(true);
     try {
       const res = await api.post('/interviews/start', {

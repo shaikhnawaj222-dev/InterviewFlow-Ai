@@ -57,10 +57,23 @@ export default function LiveInterviewPage() {
 
   const speak = (text) => {
     if (muted || !('speechSynthesis' in window) || !text) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.pitch = gender === 'female' ? 1.08 : 0.92;
-    window.speechSynthesis.speak(u);
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.resume();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-IN';
+      u.rate = 0.98;
+      u.pitch = gender === 'female' ? 1.08 : 0.92;
+      const voices = window.speechSynthesis.getVoices();
+      if (voices.length) {
+        const enVoice = voices.find((v) => v.lang?.startsWith('en-IN'))
+          || voices.find((v) => v.lang?.startsWith('en'));
+        if (enVoice) u.voice = enVoice;
+      }
+      window.speechSynthesis.speak(u);
+    } catch {
+      // Ignore speech synthesis errors on restricted browsers
+    }
   };
 
   useEffect(() => {
@@ -297,9 +310,18 @@ export default function LiveInterviewPage() {
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="bg-[#F7F5F0] dark:bg-[#0F1012] rounded-lg p-5 border border-[#E4DFD5] dark:border-[#282B30]"
             >
-              <div className="flex justify-between font-mono text-[11px] mb-2">
+              <div className="flex justify-between items-center font-mono text-[11px] mb-2">
                 <span className="text-[#6B6860] dark:text-[#9A968E]">QUESTION {String(index + 1).padStart(2, '0')}</span>
-                <span className="text-[#C84B31] dark:text-[#E06D53] font-medium">{current.source}</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setMuted(false); speak(current.question); }}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-white dark:bg-[#17191C] border border-[#E4DFD5] dark:border-[#282B30] text-[10px] text-[#141413] dark:text-[#F2EFE9] hover:border-[#C84B31] transition-colors"
+                  >
+                    <Volume2 className="w-3 h-3 text-[#C84B31]" /> Listen
+                  </button>
+                  <span className="text-[#C84B31] dark:text-[#E06D53] font-medium">{current.source}</span>
+                </div>
               </div>
               <p className="text-base sm:text-lg font-medium leading-snug">{current.question}</p>
             </motion.div>

@@ -5,6 +5,15 @@ export default function MicVisualizer({ active }) {
 
   useEffect(() => {
     if (!active) return;
+    const isTouch = /Android|iPad|iPhone|iPod/i.test(navigator.userAgent);
+    if (isTouch) {
+      // Avoid opening a second getUserMedia stream on mobile, which can block SpeechRecognition
+      const id = setInterval(() => {
+        setLevels([0, 1, 2, 3, 4, 5, 6].map(() => 5 + Math.floor(Math.random() * 13)));
+      }, 140);
+      return () => clearInterval(id);
+    }
+
     let raf;
     let ctx;
     let stream;

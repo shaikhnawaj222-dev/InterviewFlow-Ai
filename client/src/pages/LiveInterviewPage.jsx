@@ -79,13 +79,21 @@ export default function LiveInterviewPage() {
     const pool = enVoices.length ? enVoices : list;
     if (!pool.length) return null;
 
-    const maleRe = /\b(male|david|mark|george|daniel|ryan|guy|alex|rishi|prabhat|madhur|james|liam|andrew|christopher|eric|roger|steffan)\b/i;
-    const femaleRe = /\b(female|zira|samantha|victoria|karen|hazel|susan|aria|jenny|neerja|heera|swara|libby|sonia|natasha|ava|emma|michelle)\b/i;
+    const maleRe = /\b(male|david|mark|george|daniel|ryan|guy|alex|rishi|prabhat|madhur|james|liam|andrew|christopher|eric|roger|steffan|ravi|hemant)\b/i;
+    const femaleRe = /\b(female|zira|samantha|victoria|karen|hazel|susan|aria|jenny|neerja|heera|swara|libby|sonia|natasha|ava|emma|michelle|kalpana|priya)\b/i;
 
     if (targetGender === 'male') {
-      return pool.find((v) => maleRe.test(v.name)) || (pool.length > 1 ? pool.find((v) => !femaleRe.test(v.name)) : null) || pool[0];
+      return (
+        pool.find((v) => maleRe.test(v.name))
+        || (pool.length > 1 ? pool.find((v) => !femaleRe.test(v.name) && v !== pool[0]) : null)
+        || (pool.length > 1 ? pool[1] : pool[0])
+      );
     }
-    return pool.find((v) => femaleRe.test(v.name)) || (pool.length > 1 ? pool.find((v) => !maleRe.test(v.name)) : null) || pool[0];
+    return (
+      pool.find((v) => femaleRe.test(v.name))
+      || (pool.length > 1 ? pool.find((v) => !maleRe.test(v.name)) : null)
+      || pool[0]
+    );
   };
 
   const speak = (text, overrideGender = gender, forceUnmuted = false) => {
@@ -93,16 +101,22 @@ export default function LiveInterviewPage() {
     try {
       window.speechSynthesis.cancel();
       window.speechSynthesis.resume();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'en-IN';
-      u.rate = 0.98;
-      u.pitch = overrideGender === 'female' ? 1.15 : 0.78;
-      const chosen = pickVoiceForGender(overrideGender);
-      if (chosen) {
-        u.voice = chosen;
-        u.lang = chosen.lang || 'en-IN';
-      }
-      window.speechSynthesis.speak(u);
+      setTimeout(() => {
+        try {
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = 'en-IN';
+          u.rate = overrideGender === 'female' ? 1.0 : 0.94;
+          u.pitch = overrideGender === 'female' ? 1.18 : 0.72;
+          const chosen = pickVoiceForGender(overrideGender);
+          if (chosen) {
+            u.voice = chosen;
+            u.lang = chosen.lang || 'en-IN';
+          }
+          window.speechSynthesis.speak(u);
+        } catch {
+          // Ignore delayed speech errors
+        }
+      }, 45);
     } catch {
       // Ignore speech synthesis errors on restricted browsers
     }
@@ -190,9 +204,9 @@ export default function LiveInterviewPage() {
     const isTouchDevice = /Android|iPad|iPhone|iPod/i.test(navigator.userAgent);
     const startRecognizer = () => {
       const rec = new SR();
-      // Android/mobile browsers duplicate transcripts with continuous=true; restart cleanly onend instead
       rec.continuous = !isTouchDevice;
-      rec.interimResults = !isTouchDevice;
+      // Always enable interimResults so words appear live in the textbox while speaking on mobile too
+      rec.interimResults = true;
       rec.lang = 'en-IN';
 
       const base = answerRef.current ? answerRef.current.trimEnd() + ' ' : '';

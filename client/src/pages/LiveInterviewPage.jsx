@@ -224,49 +224,55 @@ export default function LiveInterviewPage() {
   return (
     <PageTransition className="px-4 sm:px-6 py-8">
       <div className="max-w-6xl mx-auto studio-card bg-white dark:bg-[#17191C] rounded-xl border border-[#E4DFD5] dark:border-[#282B30] overflow-hidden flex flex-col lg:flex-row">
-        <div className="lg:w-[34%] p-6 border-b lg:border-b-0 lg:border-r border-[#E4DFD5] dark:border-[#282B30] flex flex-col items-center gap-5 bg-[#FAF8F4] dark:bg-[#121417]">
-          <img
-            src={gender === 'female' ? '/images/female-interviewer.png' : '/images/male-interviewer.png'}
-            alt="AI Interviewer"
-            className="w-full max-w-sm rounded-lg aspect-video object-cover border border-[#E4DFD5] dark:border-[#282B30]"
-          />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setGender('female')}
-              className={`px-3 py-1 rounded-md text-xs font-medium border transition-colors ${
-                gender === 'female'
-                  ? 'bg-[#141413] dark:bg-[#F2EFE9] text-[#F7F5F0] dark:text-[#0F1012] border-transparent'
-                  : 'border-[#E4DFD5] dark:border-[#282B30]'
-              }`}
-            >
-              Female
-            </button>
-            <button
-              type="button"
-              onClick={() => setGender('male')}
-              className={`px-3 py-1 rounded-md text-xs font-medium border transition-colors ${
-                gender === 'male'
-                  ? 'bg-[#141413] dark:bg-[#F2EFE9] text-[#F7F5F0] dark:text-[#0F1012] border-transparent'
-                  : 'border-[#E4DFD5] dark:border-[#282B30]'
-              }`}
-            >
-              Male
-            </button>
-            <button type="button" onClick={() => setMuted((m) => !m)} aria-label="Toggle voice" className="p-1.5 rounded-md border border-[#E4DFD5] dark:border-[#282B30]">
-              {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            </button>
-            <button type="button" onClick={() => speak(current.question)} aria-label="Replay question" className="p-1.5 rounded-md border border-[#E4DFD5] dark:border-[#282B30]">
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
+        <div className="lg:w-[34%] p-4 sm:p-6 border-b lg:border-b-0 lg:border-r border-[#E4DFD5] dark:border-[#282B30] flex flex-col items-center gap-4 sm:gap-5 bg-[#FAF8F4] dark:bg-[#121417]">
+          <div className="w-full flex flex-row lg:flex-col items-center justify-between lg:justify-center gap-4">
+            <div className="flex flex-col items-center gap-2.5 flex-1 lg:w-full">
+              <img
+                src={gender === 'female' ? '/images/female-interviewer.png' : '/images/male-interviewer.png'}
+                alt="AI Interviewer"
+                className="w-full max-w-[160px] sm:max-w-[220px] lg:max-w-sm rounded-lg aspect-video object-cover border border-[#E4DFD5] dark:border-[#282B30]"
+              />
+              <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGender('female')}
+                  className={`px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-medium border transition-colors ${
+                    gender === 'female'
+                      ? 'bg-[#141413] dark:bg-[#F2EFE9] text-[#F7F5F0] dark:text-[#0F1012] border-transparent'
+                      : 'border-[#E4DFD5] dark:border-[#282B30]'
+                  }`}
+                >
+                  Female
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGender('male')}
+                  className={`px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-medium border transition-colors ${
+                    gender === 'male'
+                      ? 'bg-[#141413] dark:bg-[#F2EFE9] text-[#F7F5F0] dark:text-[#0F1012] border-transparent'
+                      : 'border-[#E4DFD5] dark:border-[#282B30]'
+                  }`}
+                >
+                  Male
+                </button>
+                <button type="button" onClick={() => setMuted((m) => !m)} aria-label="Toggle voice" className="p-1.5 rounded-md border border-[#E4DFD5] dark:border-[#282B30]">
+                  {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                </button>
+                <button type="button" onClick={() => speak(current.question)} aria-label="Replay question" className="p-1.5 rounded-md border border-[#E4DFD5] dark:border-[#282B30]">
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+            <div className="shrink-0">
+              <TimerRing
+                timeLeft={timeLeft}
+                totalSeconds={totalSeconds}
+                paused={paused}
+                disabled={finishing}
+                onTogglePause={() => setPaused((p) => !p)}
+              />
+            </div>
           </div>
-          <TimerRing
-            timeLeft={timeLeft}
-            totalSeconds={totalSeconds}
-            paused={paused}
-            disabled={finishing}
-            onTogglePause={() => setPaused((p) => !p)}
-          />
           <div className="w-full max-w-xs space-y-2">
             <div className="flex justify-between font-mono text-[11px] text-[#6B6860] dark:text-[#9A968E]">
               <span>SESSION TIMER ({liveSession.durationMinutes || 5}M)</span>
@@ -310,7 +316,7 @@ export default function LiveInterviewPage() {
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               className="bg-[#F7F5F0] dark:bg-[#0F1012] rounded-lg p-5 border border-[#E4DFD5] dark:border-[#282B30]"
             >
-              <div className="flex justify-between items-center font-mono text-[11px] mb-2">
+              <div className="flex flex-wrap justify-between items-center gap-2 font-mono text-[11px] mb-2">
                 <span className="text-[#6B6860] dark:text-[#9A968E]">QUESTION {String(index + 1).padStart(2, '0')}</span>
                 <div className="flex items-center gap-2">
                   <button

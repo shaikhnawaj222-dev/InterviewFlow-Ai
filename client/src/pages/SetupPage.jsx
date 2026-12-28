@@ -251,7 +251,7 @@ export default function SetupPage() {
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-[#6B6860] dark:text-[#9A968E] mb-1.5">Interview Mode</label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {['Technical Interview', 'HR Interview'].map((m) => (
                 <button
                   key={m}
@@ -271,7 +271,7 @@ export default function SetupPage() {
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-[#6B6860] dark:text-[#9A968E] mb-1.5">Session Duration</label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[3, 5, 10, 15].map((mins) => (
                 <button
                   key={mins}
@@ -356,7 +356,7 @@ export default function SetupPage() {
                       ))}
                     </AnimatePresence>
                     <div className="flex gap-1.5">
-                      <input value={newProj} onChange={(e) => { setNewProj(e.target.value); clearError('project'); }} placeholder="Add project..." className="flex-1 px-2.5 py-1.5 rounded-md border border-[#E4DFD5] dark:border-[#282B30] bg-white dark:bg-[#17191C] text-xs" />
+                      <input value={newProj} onChange={(e) => { setNewProj(e.target.value); clearError('project'); }} placeholder="Add project..." className="min-w-0 flex-1 px-2.5 py-1.5 rounded-md border border-[#E4DFD5] dark:border-[#282B30] bg-white dark:bg-[#17191C] text-xs" />
                       <button type="button" onClick={addProject} className="px-3 py-1.5 rounded-md bg-[#141413] dark:bg-[#F2EFE9] text-[#F7F5F0] dark:text-[#0F1012] text-xs font-medium">+ Add</button>
                     </div>
                     {errors.project && <p className="text-[11px] text-[#991B1B] dark:text-rose-400">{errors.project}</p>}
@@ -379,7 +379,7 @@ export default function SetupPage() {
                     </AnimatePresence>
                   </div>
                   <div className="flex gap-1.5">
-                    <input value={newSkill} onChange={(e) => { setNewSkill(e.target.value); clearError('skill'); }} placeholder="Add skill..." className="flex-1 px-2.5 py-1.5 rounded-md border border-[#E4DFD5] dark:border-[#282B30] bg-white dark:bg-[#17191C] text-xs" />
+                    <input value={newSkill} onChange={(e) => { setNewSkill(e.target.value); clearError('skill'); }} placeholder="Add skill..." className="min-w-0 flex-1 px-2.5 py-1.5 rounded-md border border-[#E4DFD5] dark:border-[#282B30] bg-white dark:bg-[#17191C] text-xs" />
                     <button type="button" onClick={addSkill} className="px-3 py-1.5 rounded-md bg-[#141413] dark:bg-[#F2EFE9] text-[#F7F5F0] dark:text-[#0F1012] text-xs font-medium">+ Add</button>
                   </div>
                   {errors.skill && <p className="text-[11px] text-[#991B1B] dark:text-rose-400">{errors.skill}</p>}

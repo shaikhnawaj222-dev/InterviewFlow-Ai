@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Moon, Sun, History, CreditCard, LogIn, LogOut, Home, Mic, ArrowUpRight } from 'lucide-react';
+import { Moon, Sun, History, CreditCard, LogIn, LogOut, Home, Mic, ArrowUpRight, Menu, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 const NAV_LINKS = [
@@ -122,6 +122,14 @@ export default function Navbar() {
                 className="hidden sm:inline-flex px-3 py-1.5 rounded-md bg-[#C84B31] text-white text-xs font-semibold hover:bg-[#A93B24] transition-colors"
               >
                 Sign Up
+              </button>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-label="Open navigation menu"
+                className="md:hidden w-8 h-8 rounded-md border border-[#E4DFD5] dark:border-[#282B30] bg-white dark:bg-[#17191C] text-[#141413] dark:text-[#F2EFE9] flex items-center justify-center"
+              >
+                {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
               </button>
             </div>
           )}

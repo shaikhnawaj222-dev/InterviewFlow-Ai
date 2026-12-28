@@ -49,7 +49,7 @@ export default function HistoryPage() {
             className="w-full pl-10 pr-4 py-2.5 rounded-md border border-[#E4DFD5] dark:border-[#282B30] bg-white dark:bg-[#17191C] text-sm focus:outline-none focus:border-[#C84B31]"
           />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {['All', 'Technical Interview', 'HR Interview'].map((m) => (
             <button
               key={m}
@@ -89,13 +89,13 @@ export default function HistoryPage() {
                 onClick={() => { setActiveReport(item); navigate('/report'); }}
                 className="studio-card bg-white dark:bg-[#17191C] rounded-xl border border-[#E4DFD5] dark:border-[#282B30] p-5 flex items-center justify-between gap-4 cursor-pointer hover:border-[#141413] dark:hover:border-[#F2EFE9] transition-colors"
               >
-                <div>
-                  <h3 className="font-semibold text-base flex items-center gap-1.5">
-                    {item.role} <ArrowUpRight className="w-3.5 h-3.5 text-[#6B6860]" />
+                <div className="min-w-0">
+                  <h3 className="font-semibold text-base flex items-center gap-1.5 truncate">
+                    {item.role} <ArrowUpRight className="w-3.5 h-3.5 text-[#6B6860] shrink-0" />
                   </h3>
-                  <p className="font-mono text-xs text-[#6B6860] dark:text-[#9A968E] mt-0.5">{item.summary} · {item.date}</p>
+                  <p className="font-mono text-xs text-[#6B6860] dark:text-[#9A968E] mt-0.5 truncate">{item.summary} · {item.date}</p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                   <span className="font-mono text-sm font-semibold px-2.5 py-1 rounded-md bg-[#F7F5F0] dark:bg-[#0F1012] border border-[#E4DFD5] dark:border-[#282B30] text-[#1F4E3D] dark:text-emerald-400">
                     {Number(item.overall || 0).toFixed(1)}/10
                   </span>

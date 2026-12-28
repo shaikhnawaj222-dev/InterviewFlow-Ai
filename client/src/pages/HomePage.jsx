@@ -23,7 +23,7 @@ export default function HomePage() {
     <PageTransition className="px-4 sm:px-6 pt-10 pb-16">
       <div className="max-w-6xl mx-auto">
         {/* Editorial Split Hero with subtle architectural dot grid */}
-        <section className="studio-grid-bg rounded-2xl border border-[#E4DFD5] dark:border-[#282B30] bg-white/60 dark:bg-[#141518]/70 p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center overflow-hidden">
+        <section className="studio-grid-bg rounded-2xl border border-[#E4DFD5] dark:border-[#282B30] bg-white/60 dark:bg-[#141518]/70 p-5 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center overflow-hidden">
           <div className="lg:col-span-7">
             <motion.div
               variants={reveal} initial="hidden" animate="show" custom={0}
@@ -34,7 +34,7 @@ export default function HomePage() {
             </motion.div>
             <motion.h1
               variants={reveal} initial="hidden" animate="show" custom={1}
-              className="font-serif-display text-5xl sm:text-6xl lg:text-[66px] leading-[1.02] text-[#141413] dark:text-[#F2EFE9]"
+              className="font-serif-display text-4xl sm:text-6xl lg:text-[66px] leading-[1.04] sm:leading-[1.02] text-[#141413] dark:text-[#F2EFE9]"
             >
               Practice interviews{' '}
               <span className="relative inline-block italic text-[#C84B31] dark:text-[#E06D53]">

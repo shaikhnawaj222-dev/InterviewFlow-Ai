@@ -26,6 +26,7 @@ export default function LiveInterviewPage() {
   const [submitting, setSubmitting] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [voices, setVoices] = useState([]);
+  const [micStatus, setMicStatus] = useState('');
   const recRef = useRef(null);
   const answerRef = useRef('');
   const sessionInitRef = useRef(null);
@@ -76,7 +77,8 @@ export default function LiveInterviewPage() {
   const pickVoiceForGender = (targetGender) => {
     const list = voices.length ? voices : (window.speechSynthesis?.getVoices() || []);
     const enVoices = list.filter((v) => v.lang?.toLowerCase().startsWith('en'));
-    const pool = enVoices.length ? enVoices : list;
+    const localEn = enVoices.filter((v) => v.localService);
+    const pool = localEn.length ? localEn : (enVoices.length ? enVoices : list);
     if (!pool.length) return null;
 
     const maleRe = /\b(male|david|mark|george|daniel|ryan|guy|alex|rishi|prabhat|madhur|james|liam|andrew|christopher|eric|roger|steffan|ravi|hemant)\b/i;
@@ -84,13 +86,13 @@ export default function LiveInterviewPage() {
 
     if (targetGender === 'male') {
       return (
-        pool.find((v) => maleRe.test(v.name))
+        enVoices.find((v) => maleRe.test(v.name))
         || (pool.length > 1 ? pool.find((v) => !femaleRe.test(v.name) && v !== pool[0]) : null)
         || (pool.length > 1 ? pool[1] : pool[0])
       );
     }
     return (
-      pool.find((v) => femaleRe.test(v.name))
+      enVoices.find((v) => femaleRe.test(v.name))
       || (pool.length > 1 ? pool.find((v) => !maleRe.test(v.name)) : null)
       || pool[0]
     );
@@ -99,24 +101,21 @@ export default function LiveInterviewPage() {
   const speak = (text, overrideGender = gender, forceUnmuted = false) => {
     if ((!forceUnmuted && muted) || !('speechSynthesis' in window) || !text) return;
     try {
-      window.speechSynthesis.cancel();
+      // Must remain synchronous inside user click handlers so mobile Safari/Chrome allows audio
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
       window.speechSynthesis.resume();
-      setTimeout(() => {
-        try {
-          const u = new SpeechSynthesisUtterance(text);
-          u.lang = 'en-IN';
-          u.rate = overrideGender === 'female' ? 1.0 : 0.94;
-          u.pitch = overrideGender === 'female' ? 1.18 : 0.72;
-          const chosen = pickVoiceForGender(overrideGender);
-          if (chosen) {
-            u.voice = chosen;
-            u.lang = chosen.lang || 'en-IN';
-          }
-          window.speechSynthesis.speak(u);
-        } catch {
-          // Ignore delayed speech errors
-        }
-      }, 45);
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-IN';
+      u.rate = overrideGender === 'female' ? 1.0 : 0.94;
+      u.pitch = overrideGender === 'female' ? 1.2 : 0.7;
+      const chosen = pickVoiceForGender(overrideGender);
+      if (chosen) {
+        u.voice = chosen;
+        u.lang = chosen.lang || 'en-IN';
+      }
+      window.speechSynthesis.speak(u);
     } catch {
       // Ignore speech synthesis errors on restricted browsers
     }
@@ -192,42 +191,47 @@ export default function LiveInterviewPage() {
   const toggleMic = () => {
     if (recording) {
       shouldRecordRef.current = false;
+      setMicStatus('');
       recRef.current?.stop();
       setRecording(false);
       return;
     }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return showToast('Speech recognition is not supported in this browser. Try Chrome or Safari.', 'info');
+    if (!SR) {
+      const msg = 'Voice typing is not supported in this browser. Open in Chrome or Safari, or type your answer.';
+      setMicStatus(msg);
+      return showToast(msg, 'info');
+    }
 
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    setMicStatus('Listening...');
 
-    const isTouchDevice = /Android|iPad|iPhone|iPod/i.test(navigator.userAgent);
     const startRecognizer = () => {
       const rec = new SR();
-      rec.continuous = !isTouchDevice;
-      // Always enable interimResults so words appear live in the textbox while speaking on mobile too
+      rec.continuous = true;
       rec.interimResults = true;
       rec.lang = 'en-IN';
 
-      const base = answerRef.current ? answerRef.current.trimEnd() + ' ' : '';
-      finalSpeechRef.current = '';
-      lastFinalChunkRef.current = '';
+      const base = answerRef.current ? answerRef.current.trimEnd() : '';
 
       rec.onresult = (e) => {
+        const finals = [];
         let interim = '';
-        for (let i = e.resultIndex; i < e.results.length; i++) {
+        let prevFinal = '';
+        for (let i = 0; i < e.results.length; i++) {
           const piece = (e.results[i][0]?.transcript || '').trim();
           if (!piece) continue;
           if (e.results[i].isFinal) {
-            if (piece !== lastFinalChunkRef.current) {
-              finalSpeechRef.current += (finalSpeechRef.current ? ' ' : '') + piece;
-              lastFinalChunkRef.current = piece;
+            // Guard against Android Chrome repeating the exact same final segment
+            if (piece !== prevFinal) {
+              finals.push(piece);
+              prevFinal = piece;
             }
           } else {
             interim += (interim ? ' ' : '') + piece;
           }
         }
-        const combined = [base.trim(), finalSpeechRef.current.trim(), interim.trim()].filter(Boolean).join(' ');
+        const combined = [base, ...finals, interim.trim()].filter(Boolean).join(' ');
         setAnswer(combined);
       };
 
@@ -235,23 +239,36 @@ export default function LiveInterviewPage() {
         if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
           shouldRecordRef.current = false;
           setRecording(false);
-          showToast('Microphone permission denied. Please allow mic access.', 'error');
+          const msg = 'Mic blocked. Allow microphone permission or open in Chrome/Safari.';
+          setMicStatus(msg);
+          showToast(msg, 'error');
+        } else if (ev.error === 'network') {
+          shouldRecordRef.current = false;
+          setRecording(false);
+          setMicStatus('Speech service network error. Please type or retry.');
         } else if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
           shouldRecordRef.current = false;
           setRecording(false);
+          setMicStatus(`Mic error: ${ev.error}`);
         }
       };
 
       rec.onend = () => {
         if (shouldRecordRef.current && !evaluated && !finishing) {
-          try {
-            startRecognizer();
-            return;
-          } catch {
-            // Fall through to stop
-          }
+          setTimeout(() => {
+            if (!shouldRecordRef.current || evaluated || finishing) return;
+            try {
+              startRecognizer();
+            } catch {
+              shouldRecordRef.current = false;
+              setRecording(false);
+              setMicStatus('');
+            }
+          }, 250);
+          return;
         }
         setRecording(false);
+        setMicStatus('');
       };
 
       recRef.current = rec;
@@ -265,6 +282,7 @@ export default function LiveInterviewPage() {
     } catch {
       shouldRecordRef.current = false;
       setRecording(false);
+      setMicStatus('Could not start mic. Please try again.');
       showToast('Could not start microphone. Please try again.', 'error');
     }
   };
@@ -452,6 +470,11 @@ export default function LiveInterviewPage() {
             </div>
             <MicVisualizer active={recording} />
           </div>
+          {micStatus && (
+            <p className="text-[11px] font-mono text-[#6B6860] dark:text-[#9A968E] px-1">
+              {micStatus}
+            </p>
+          )}
 
           <AnimatePresence>
             {feedback && (

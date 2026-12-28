@@ -206,10 +206,9 @@ export default function LiveInterviewPage() {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     setMicStatus('Listening...');
 
-    const isTouchDevice = /Android|iPad|iPhone|iPod/i.test(navigator.userAgent);
     const startRecognizer = () => {
       const rec = new SR();
-      rec.continuous = !isTouchDevice;
+      rec.continuous = true;
       rec.interimResults = true;
       rec.lang = navigator.language?.startsWith('en') ? navigator.language : 'en-US';
 
